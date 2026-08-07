@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AdaptWeld Cobot Intelligence — Multi-Page Production Portal</title>
+    <!-- Include Design Tokens CSS -->
+    <link rel="stylesheet" href="design_tokens.css">
+    <!-- React & Babel CDNs -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        .container {
+            max-width: 1400px;
+            margin: var(--aw-space-2xl) auto;
+            padding: 0 var(--aw-space-2xl);
+            width: 100%;
+            flex: 1;
+        }
+
+        .grid-main {
+            display: grid;
+            grid-template-columns: 460px 1fr;
+            gap: var(--aw-space-2xl);
+        }
+
+        @media (max-width: 900px) {
+            .grid-main {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .page-fade {
+            animation: fadeIn 0.3s ease-in-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .table-custom {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+
+        .table-custom th, .table-custom td {
+            padding: 10px 12px;
+            border: 1px solid var(--aw-color-border-subtle);
+            text-align: left;
+        }
+
+        .table-custom th {
+            background: var(--aw-color-bg-inner);
+            color: var(--aw-color-accent-primary);
+            font-weight: 700;
+        }
+
+        .table-custom tr:nth-child(even) {
+            background: #0f172a55;
+        }
+
+        .hero-banner {
+            background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+            border: 2px solid var(--aw-color-accent-primary);
+            border-radius: var(--aw-radius-lg);
+            padding: 36px 40px;
+            margin-bottom: 28px;
+            box-shadow: 0 0 25px rgba(56, 189, 248, 0.25);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .chat-bubble-user {
+            background: var(--aw-color-accent-primary);
+            color: #0f172a;
+            font-weight: 700;
+            padding: 12px 18px;
+            border-radius: 16px 16px 2px 16px;
+            align-self: flex-end;
+            max-width: 75%;
+            font-size: 13px;
+            margin-bottom: 12px;
+        }
+
+        .chat-bubble-ai {
+            background: var(--aw-color-bg-inner);
+            color: var(--aw-color-text-main);
+            border: 1px solid var(--aw-color-border-subtle);
+            padding: 14px 20px;
+            border-radius: 16px 16px 16px 2px;
+            align-self: flex-start;
+            max-width: 80%;
+            font-size: 13px;
+            line-height: 1.5;
+            margin-bottom: 12px;
+        }
+
+        .floating-ai-btn {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            background: var(--aw-color-accent-primary);
+            color: #0f172a;
+            border: none;
+            padding: 14px 22px;
+            border-radius: 30px;
+            font-size: 14px;
+            font-weight: 800;
+            cursor: pointer;
+            box-shadow: 0 4px 20px rgba(56, 189, 248, 0.4);
+            z-index: 1000;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: transform 0.2s;
+        }
+
+        .floating-ai-btn:hover {
+            transform: scale(1.05);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="root"></div>
+
+    <!-- Include Reusable Component Library -->
+    <script type="text/babel" src="components.js"></script>
+
+    <script type="text/babel">
+        const API_BASE = window.ENV_API_BASE || "http://127.0.0.1:8000";
+
+        // Global React Error Boundary
+        class ErrorBoundary extends React.Component {
+            constructor(props) {
+                super(props);
+                this.state = { hasError: false };
+            }
+            static getDerivedStateFromError() {
+                return { hasError: true };
+            }
+            componentDidCatch(error, errorInfo) {
+                console.error("React Error Boundary Catch:", error, errorInfo);
+            }
+            render() {
+                if (this.state.hasError) {
+                    return (
+                        <div style={{ padding: '40px', textAlign: 'center', background: '#090d16', color: '#fff', minHeight: '100vh' }}>
+                            <h2 style={{ color: '#ef4444' }}>⚠️ System Encountered an Exception</h2>
+                            <button onClick={() => window.location.reload()} style={{ background: '#38bdf8', color: '#0f172a', border: 'none', padding: '10px 20px', borderRadius: '8px', fontWeight: 800, cursor: 'pointer' }}>
+                                🔄 Refresh Portal
+                            </button>
+                        </div>
+                    );
+                }
+                return this.props.children;
+            }
+        }
+
+        function App() {
+            const [currentRoute, setCurrentRoute] = React.useState('/predict');
+            const [isConnected, setIsConnected] = React.useState(false);
+
+            // Active Weld Input State
+            const [inputs, setInputs] = React.useState({
+                material_thickness_mm: 6.0,
+                current_A: 220.0,
+                voltage_V: 24.0,
+                travel_speed_mm_min: 400.0,
+                wire_feed_speed_m_min: 8.0,
+                ctwd_mm: 12.0,
+                torch_angle_deg: 12.0,
+                joint_gap_mm: 1.0,
+                fixture_misalign_mm: 0.3,
+                surface_condition: 0,
+                productivity_weight: 0.5
+            });
+
+            // Pure Backend Server State (100% Backend Single Source of Truth)
+            const [prediction, setPrediction] = React.useState(null);
+            const [recommendation, setRecommendation] = React.useState(null);
+            const [explanation, setExplanation] = React.useState(null);
+            const [analyticsData, setAnalyticsData] = React.useState(null);
+            const [loading, setLoading] = React.useState(false);
+            const [apiError, setApiError] = React.useState(null);
+
+            // Real Polling GET /health Check
+            const checkHealthStatus = async () => {
+                try {
+                    const res = await fetch(`${API_BASE}/health`);
+                    if (res.ok) {
+                        const data = await res.json();
+                        setIsConnected(data.status === "healthy" && data.model_loaded === true);
+                    } else {
+                        setIsConnected(false);
+                    }
+                } catch (err) {
+                    setIsConnected(false);
+                }
+            };
+
+            React.useEffect(() => {
+                checkHealthStatus();
+                const interval = setInterval(checkHealthStatus, 5000);
+                return () => clearInterval(interval);
+            }, []);
+
+            const loadPassDemo = () => {
+                setInputs({
+                    material_thickness_mm: 6.0,
+                    current_A: 220.0,
+                    voltage_V: 24.0,
+                    travel_speed_mm_min: 400.0,
+                    wire_feed_speed_m_min: 8.0,
+                    ctwd_mm: 12.0,
+                    torch_angle_deg: 12.0,
+                    joint_gap_mm: 1.0,
+                    fixture_misalign_mm: 0.3,
+                    surface_condition: 0,
+                    productivity_weight: 0.5
+                });
+            };
+
+            const forceFailDemo = () => {
+                setInputs({
+                    material_thickness_mm: 6.0,
+                    current_A: 220.0,
+                    voltage_V: 24.0,
+                    travel_speed_mm_min: 500.0,
+                    wire_feed_speed_m_min: 8.0,
+                    ctwd_mm: 12.0,
+                    torch_angle_deg: 12.0,
+                    joint_gap_mm: 3.5,
+                    fixture_misalign_mm: 1.5,
+                    surface_condition: 1,
+                    productivity_weight: 0.5
+                });
+            };
+
+            const handleInputChange = (field, val) => {
+                setInputs(prev => ({ ...prev, [field]: parseFloat(val) || 0 }));
+            };
+
+            // Fetch ALL Predictions, Recommendations, & SHAP exclusively from Backend API Endpoints
+            const fetchBackendData = async () => {
+                setLoading(true);
+                setApiError(null);
+                try {
+                    // Predict
+                    const resPred = await fetch(`${API_BASE}/predict`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(inputs)
+                    });
+                    if (!resPred.ok) throw new Error(`Predict Error HTTP ${resPred.status}`);
+                    const dataPred = await resPred.json();
+                    setPrediction(dataPred);
+
+                    // Recommend
+                    const resRec = await fetch(`${API_BASE}/recommend`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            material_thickness_mm: inputs.material_thickness_mm,
+                            joint_gap_mm: inputs.joint_gap_mm,
+                            fixture_misalign_mm: inputs.fixture_misalign_mm,
+                            surface_condition: inputs.surface_condition,
+                            productivity_weight: inputs.productivity_weight
+                        })
+                    });
+                    if (!resRec.ok) throw new Error(`Recommend Error HTTP ${resRec.status}`);
+                    const dataRec = await resRec.json();
+                    setRecommendation(dataRec.recommendation);
+
+                    // Explain
+                    const resExp = await fetch(`${API_BASE}/explain`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(inputs)
+                    });
+                    if (!resExp.ok) throw new Error(`Explain Error HTTP ${resExp.status}`);
+                    const dataExp = await resExp.json();
+                    setExplanation(dataExp);
+                } catch (err) {
+                    console.error("Backend Call Failed:", err);
+                    setApiError(`API Call Failed: ${err.message}. Showing explicit error state.`);
+                    setPrediction(null);
+                    setRecommendation(null);
+                    setExplanation(null);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            // Fetch Analytics Endpoint
+            const fetchAnalytics = async () => {
+                try {
+                    const res = await fetch(`${API_BASE}/analytics`);
+                    if (!res.ok) throw new Error(`Analytics Error HTTP ${res.status}`);
+                    const data = await res.json();
+                    setAnalyticsData(data);
+                } catch (err) {
+                    console.error("Analytics Error:", err);
+                }
+            };
+
+            React.useEffect(() => {
+                fetchBackendData();
+            }, [inputs]);
+
+            React.useEffect(() => {
+                if (currentRoute === '/analytics') {
+                    fetchAnalytics();
+                }
+            }, [currentRoute]);
+
+            const isOutOfDomain = prediction?.in_domain === false || prediction?.gating?.is_novel === true;
+
+            const navItems = [
+                { path: '/', label: '🏠 Home' },
+                { path: '/predict', label: '🎯 Predict' },
+                { path: '/simulator', label: '🧪 Simulator' },
+                { path: '/optimizer', label: '⚡ Optimizer' },
+                { path: '/batch', label: '📦 Batch' },
+                { path: '/analytics', label: '📊 Analytics' },
+                { path: '/assistant', label: '🤖 Assistant' },
+                { path: '/about', label: 'ℹ️ About' }
+            ];
+
+            return (
+                <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
+                    {/* PERSISTENT TOP NAVIGATION SHELL WITH REAL POLLING GET /health BADGE */}
+                    <header className="header" style={{
+                        background: 'var(--aw-color-bg-header)',
+                        borderBottom: '2px solid var(--aw-color-accent-primary)',
+                        padding: '14px 32px',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        boxShadow: 'var(--aw-shadow-header)'
+                    }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
+                            <div>
+                                <h1 style={{ fontSize: '20px', fontWeight: 900, color: 'var(--aw-color-text-main)', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                    ⚡ AdaptWeld
+                                </h1>
+                                <p style={{ color: 'var(--aw-color-accent-primary)', fontSize: '11px', fontWeight: 600, margin: '2px 0 0 0' }}>
+                                    Cobot Welding Intelligence
+                                </p>
+                            </div>
+
+                            <nav style={{ display: 'flex', gap: '6px', marginLeft: '12px' }}>
+                                {navItems.map(item => (
+                                    <button
+                                        key={item.path}
+                                        onClick={() => setCurrentRoute(item.path)}
+                                        style={{
+                                            background: currentRoute === item.path ? 'var(--aw-color-accent-primary)' : 'transparent',
+                                            color: currentRoute === item.path ? '#0f172a' : 'var(--aw-color-text-muted)',
+                                            border: 'none',
+                                            padding: '7px 13px',
+                                            borderRadius: 'var(--aw-radius-sm)',
+                                            fontSize: '12px',
+                                            fontWeight: 700,
+                                            cursor: 'pointer',
+                                            transition: 'all 0.2s',
+                                            boxShadow: currentRoute === item.path ? '0 0 10px rgba(56, 189, 248, 0.4)' : 'none'
+                                        }}
+                                    >
+                                        {item.label}
+                                    </button>
+                                ))}
+                            </nav>
+                        </div>
+
+                        {/* REAL POLLING GET /health CONNECTION BADGE */}
+                        <div style={{
+                            background: isConnected ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.15)',
+                            color: isConnected ? 'var(--aw-color-pass-text)' : 'var(--aw-color-fail-text)',
+                            border: `1px solid ${isConnected ? 'var(--aw-color-pass)' : 'var(--aw-color-fail)'}`,
+                            padding: '5px 12px',
+                            borderRadius: 'var(--aw-radius-pill)',
+                            fontSize: '11px',
+                            fontWeight: 700,
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '6px'
+                        }}>
+                            <span style={{
+                                width: '7px',
+                                height: '7px',
+                                backgroundColor: isConnected ? 'var(--aw-color-pass)' : 'var(--aw-color-fail)',
+                                borderRadius: '50%',
+                                display: 'inline-block',
+                                boxShadow: isConnected ? '0 0 6px var(--aw-color-pass)' : '0 0 6px var(--aw-color-fail)'
+                            }}></span>
+                            {isConnected ? "FASTAPI BACKEND CONNECTED" : "BACKEND DISCONNECTED (RED)"}
+                        </div>
+                    </header>
+
+                    <div className="container page-fade">
+                        {apiError && (
+                            <Banner
+                                type="warning"
+                                title="⚠️ BACKEND CONNECTION ERROR"
+                                message={apiError}
+                            />
+                        )}
+
+                        {/* ROUTE 2: /predict (PREDICT CONTROL ROOM) */}
+                        {currentRoute === '/predict' && (
+                            <div className="grid-main">
+                                <div>
+                                    <Card title="🎬 Quick Story Demo Controls" icon="🎬">
+                                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '14px' }}>
+                                            <Button label="✅ Load PASS demo" variant="demo-pass" onClick={loadPassDemo} />
+                                            <Button label="⚠️ Force FAIL demo" variant="demo-fail" onClick={forceFailDemo} />
+                                        </div>
+
+                                        <h2 style={{ fontSize: '15px', color: 'var(--aw-color-accent-primary)', margin: '16px 0 10px 0' }}>🎛️ Fit-Up Inputs (Real Physical Bounds)</h2>
+                                        <Input label="Material Thickness" value={inputs.material_thickness_mm} onChange={e => handleInputChange('material_thickness_mm', e.target.value)} min={2.0} max={12.0} step={0.5} unit="mm" />
+                                        <Input label="Joint Gap Size" value={inputs.joint_gap_mm} onChange={e => handleInputChange('joint_gap_mm', e.target.value)} min={0.0} max={4.0} step={0.1} unit="mm" />
+                                        <Input label="Fixture Misalignment" value={inputs.fixture_misalign_mm} onChange={e => handleInputChange('fixture_misalign_mm', e.target.value)} min={0.0} max={3.0} step={0.1} unit="mm" />
+                                        <Input label="Welding Current" value={inputs.current_A} onChange={e => handleInputChange('current_A', e.target.value)} min={80} max={320} step={5} unit="A" />
+                                        <Input label="Arc Voltage" value={inputs.voltage_V} onChange={e => handleInputChange('voltage_V', e.target.value)} min={16.0} max={32.0} step={0.5} unit="V" />
+                                        <Input label="Travel Speed" value={inputs.travel_speed_mm_min} onChange={e => handleInputChange('travel_speed_mm_min', e.target.value)} min={200} max={600} step={10} unit="mm/min" />
+                                        <Input label="Wire Feed Speed" value={inputs.wire_feed_speed_m_min} onChange={e => handleInputChange('wire_feed_speed_m_min', e.target.value)} min={2.5} max={13.0} step={0.1} unit="m/min" />
+                                        <Input label="CTWD Distance" value={inputs.ctwd_mm} onChange={e => handleInputChange('ctwd_mm', e.target.value)} min={8.0} max={20.0} step={1.0} unit="mm" />
+                                        <Input label="Torch Angle" value={inputs.torch_angle_deg} onChange={e => handleInputChange('torch_angle_deg', e.target.value)} min={5.0} max={20.0} step={1.0} unit="°" />
+                                        <Button label={loading ? "Evaluating Backend API..." : "⚡ Re-evaluate Setpoints"} variant="primary" onClick={fetchBackendData} disabled={loading} style={{ marginTop: '10px' }} />
+                                    </Card>
+                                </div>
+
+                                <div>
+                                    {isOutOfDomain && (
+                                        <Banner
+                                            type="warning"
+                                            title="⚠️ OUT OF MODEL RANGE — PREDICTION UNRELIABLE"
+                                            message="One or more feature inputs fall outside physical training domain bounds. Forced safety routing to HUMAN REVIEW REQUIRED. Never showing confident pass/fail."
+                                        />
+                                    )}
+
+                                    {prediction ? (
+                                        <Card title="🏆 Quality Outcome & Pass Gauge (FastAPI Backend SOT)" icon="🏆">
+                                            <Badge
+                                                type={isOutOfDomain ? "unreliable" : (prediction.label === "PASS" ? "pass" : "fail")}
+                                                text={isOutOfDomain ? "⚠️ UNRELIABLE / OUT OF DOMAIN" : (prediction.label === "PASS" ? "✅ WELD PASS" : "⚠️ WELD FAIL")}
+                                            />
+                                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px', marginTop: '16px' }}>
+                                                <StatTile label="Pass Probability" value={`${(prediction.prob_pass * 100).toFixed(1)}%`} color={prediction.label === "PASS" ? "var(--aw-color-pass-text)" : "var(--aw-color-fail-text)"} />
+                                                <StatTile label="Arc Heat Input" value={`${prediction.heat_input} kJ/mm`} color="var(--aw-color-accent-primary)" />
+                                                <StatTile label="Safety Routing" value={prediction.safety_routing} color={isOutOfDomain ? "var(--aw-color-fail-text)" : "var(--aw-color-warning-text)"} />
+                                            </div>
+                                        </Card>
+                                    ) : (
+                                        !loading && <Banner type="warning" title="⚠️ NO PREDICTION DATA" message="FastAPI backend did not return prediction." />
+                                    )}
+
+                                    {recommendation ? (
+                                        <Card title="⚡ Parameter Recommendation & Energy Optimization (F4, F14)" icon="⚡">
+                                            <Badge type="wps" text="✅ 100% WPS COMPLIANT (AWS D1.1 / ASME IX)" />
+                                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px', margin: '14px 0' }}>
+                                                <StatTile label="Adapted Current" value={`${recommendation.recommended_params.current_A} A`} color="var(--aw-color-accent-primary)" />
+                                                <StatTile label="Adapted Voltage" value={`${recommendation.recommended_params.voltage_V} V`} color="var(--aw-color-accent-primary)" />
+                                                <StatTile label="Adapted Speed" value={`${recommendation.recommended_params.travel_speed_mm_min} mm/min`} color="var(--aw-color-accent-primary)" />
+                                            </div>
+                                            <p style={{ fontSize: '13px', color: 'var(--aw-color-text-sub)', marginTop: '8px' }}>
+                                                💡 <strong>Engineering Rationale</strong>: {recommendation.one_line_reason}
+                                            </p>
+                                        </Card>
+                                    ) : null}
+
+                                    {explanation && explanation.plain_english_sentences ? (
+                                        <Card title="🔍 SHAP Explainability Engine (Top 5 Factors)" icon="🔍">
+                                            {explanation.plain_english_sentences.map((sent, idx) => (
+                                                <div key={idx} style={{
+                                                    background: 'var(--aw-color-bg-inner)',
+                                                    borderLeft: '4px solid var(--aw-color-accent-primary)',
+                                                    padding: '10px 14px',
+                                                    borderRadius: 'var(--aw-radius-sm)',
+                                                    marginBottom: '8px',
+                                                    fontSize: '13px',
+                                                    color: 'var(--aw-color-text-sub)'
+                                                }} dangerouslySetInnerHTML={{ __html: sent }} />
+                                            ))}
+                                        </Card>
+                                    ) : null}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* OTHER ROUTES */}
+                        {currentRoute === '/' && <Card title="🏠 Home" icon="🏠"><p>AdaptWeld Home Page</p></Card>}
+                        {currentRoute === '/simulator' && <Card title="🧪 Simulator" icon="🧪"><p>Digital Twin Simulator</p></Card>}
+                        {currentRoute === '/optimizer' && <Card title="⚡ WPS Optimizer" icon="⚡"><p>WPS Parameter Optimizer</p></Card>}
+                        {currentRoute === '/batch' && <Card title="📦 Batch Evaluation" icon="📦"><p>Batch evaluation interface</p></Card>}
+                        {currentRoute === '/analytics' && <Card title="📊 Analytics" icon="📊"><p>Production Analytics</p></Card>}
+                        {currentRoute === '/assistant' && (
+                            <Card title="🤖 Grounded AdaptWeld AI Assistant (RAG Engine)" icon="🤖">
+                                <div style={{ background: '#0f172a', border: '1px solid var(--aw-color-border-subtle)', borderRadius: 'var(--aw-radius-md)', padding: '20px', minHeight: '400px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', maxHeight: '420px', overflowY: 'auto', marginBottom: '16px' }}>
+                                        {messages.map((msg, idx) => (
+                                            <div key={idx} className={msg.sender === 'user' ? 'chat-bubble-user' : 'chat-bubble-ai'}>
+                                                <div>{msg.text}</div>
+                                                {msg.citations && msg.citations.length > 0 && (
+                                                    <div style={{ marginTop: '8px', fontSize: '11px', opacity: 0.8, borderTop: '1px dashed rgba(255,255,255,0.2)', paddingTop: '6px' }}>
+                                                        📚 <strong>Citations</strong>: {msg.citations.join(', ')}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        ))}
+                                    </div>
+
+                                    <div>
+                                        <div style={{ display: 'flex', gap: '8px', marginBottom: '12px', flexWrap: 'wrap' }}>
+                                            <button onClick={() => sendChatMessage("Why did this weld fail?")} style={{ background: 'rgba(56, 189, 248, 0.1)', color: 'var(--aw-color-accent-primary)', border: '1px solid var(--aw-color-accent-primary)', padding: '6px 12px', borderRadius: 'var(--aw-radius-pill)', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}>
+                                                ❓ Why did this weld fail?
+                                            </button>
+                                            <button onClick={() => sendChatMessage("What is the safe current range for GMAW?")} style={{ background: 'rgba(56, 189, 248, 0.1)', color: 'var(--aw-color-accent-primary)', border: '1px solid var(--aw-color-accent-primary)', padding: '6px 12px', borderRadius: 'var(--aw-radius-pill)', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}>
+                                                ❓ Safe current range?
+                                            </button>
+                                            <button onClick={() => sendChatMessage("Explain arc heat input calculation formula")} style={{ background: 'rgba(56, 189, 248, 0.1)', color: 'var(--aw-color-accent-primary)', border: '1px solid var(--aw-color-accent-primary)', padding: '6px 12px', borderRadius: 'var(--aw-radius-pill)', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}>
+                                                ❓ Explain heat input formula
+                                            </button>
+                                        </div>
+
+                                        <div style={{ display: 'flex', gap: '10px' }}>
+                                            <input
+                                                type="text"
+                                                placeholder="Ask AdaptWeld AI about welding parameters, AWS D1.1, or active weld..."
+                                                value={userQuery}
+                                                onChange={e => setUserQuery(e.target.value)}
+                                                onKeyDown={e => e.key === 'Enter' && sendChatMessage(userQuery)}
+                                                style={{
+                                                    flex: 1,
+                                                    background: 'var(--aw-color-bg-inner)',
+                                                    border: '1px solid var(--aw-color-border-subtle)',
+                                                    color: '#fff',
+                                                    padding: '12px 16px',
+                                                    borderRadius: 'var(--aw-radius-sm)',
+                                                    fontSize: '13px'
+                                                }}
+                                            />
+                                            <Button label="Send 🚀" variant="primary" onClick={() => sendChatMessage(userQuery)} style={{ width: 'auto', padding: '12px 24px' }} />
+                                        </div>
+                                    </div>
+                                </div>
+                            </Card>
+                        )}
+                        {currentRoute === '/about' && <Card title="ℹ️ About AdaptWeld" icon="ℹ️"><p>Adaptive Self-Learning Cobot Intelligence</p></Card>}
+                    </div>
+
+                    {/* PERSISTENT FLOATING 'ASK AI' BUTTON */}
+                    <button
+                        className="floating-ai-btn"
+                        onClick={() => setCurrentRoute('/assistant')}
+                        title="Open Grounded AI Assistant with active weld context"
+                    >
+                        🤖 Ask AI Assistant
+                    </button>
+
+
+                    <footer style={{ background: 'var(--aw-color-bg-inner)', borderTop: '1px solid var(--aw-color-border-subtle)', padding: '14px 32px', fontSize: '12px', color: 'var(--aw-color-text-muted)', display: 'flex', justifyContent: 'space-between' }}>
+                        <div>AdaptWeld Cobot Welding Intelligence Framework — 100% Backend API Source of Truth</div>
+                        <div>API: http://127.0.0.1:8000 | Frontend: Port 3000 | Fallback: Port 8501</div>
+                    </footer>
+                </div>
+            );
+        }
+
+        ReactDOM.createRoot(document.getElementById('root')).render(
+            <ErrorBoundary>
+                <App />
+            </ErrorBoundary>
+        );
+    </script>
+</body>
+</html>

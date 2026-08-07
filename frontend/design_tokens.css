@@ -1,0 +1,83 @@
+/* ==========================================================================
+   AdaptWeld Design System Tokens (Design Doc SOT)
+   ========================================================================== */
+
+:root {
+  /* Color Palette — Backgrounds */
+  --aw-color-bg-app: #090d16;
+  --aw-color-bg-surface: #1e293b;
+  --aw-color-bg-inner: #0f172a;
+  --aw-color-bg-header: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+  
+  /* Color Palette — Accents & Borders */
+  --aw-color-accent-primary: #38bdf8;
+  --aw-color-accent-primary-hover: #0284c7;
+  --aw-color-border-subtle: #334155;
+  --aw-color-border-medium: #475569;
+  --aw-color-border-active: #38bdf8;
+
+  /* Color Palette — Status Badges */
+  --aw-color-pass: #10b981;
+  --aw-color-pass-text: #34d399;
+  --aw-color-pass-bg: rgba(16, 185, 129, 0.2);
+  
+  --aw-color-fail: #ef4444;
+  --aw-color-fail-text: #f87171;
+  --aw-color-fail-bg: rgba(239, 68, 68, 0.2);
+
+  --aw-color-warning: #f59e0b;
+  --aw-color-warning-text: #fbbf24;
+  --aw-color-warning-bg: rgba(245, 158, 11, 0.2);
+
+  /* Color Palette — Typography */
+  --aw-color-text-main: #f8fafc;
+  --aw-color-text-sub: #cbd5e1;
+  --aw-color-text-muted: #94a3b8;
+
+  /* Typography Scale */
+  --aw-font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  --aw-font-size-h1: 24px;
+  --aw-font-weight-h1: 900;
+  
+  --aw-font-size-h2: 18px;
+  --aw-font-weight-h2: 800;
+
+  --aw-font-size-h3: 15px;
+  --aw-font-weight-h3: 700;
+
+  --aw-font-size-body: 14px;
+  --aw-font-weight-body: 500;
+
+  --aw-font-size-small: 12px;
+  --aw-font-size-label: 11px;
+
+  /* Spacing Scale */
+  --aw-space-xs: 4px;
+  --aw-space-sm: 8px;
+  --aw-space-md: 12px;
+  --aw-space-lg: 16px;
+  --aw-space-xl: 20px;
+  --aw-space-2xl: 24px;
+  --aw-space-3xl: 32px;
+
+  /* Border Radii */
+  --aw-radius-sm: 6px;
+  --aw-radius-md: 8px;
+  --aw-radius-lg: 12px;
+  --aw-radius-pill: 20px;
+
+  /* Elevation & Shadows */
+  --aw-shadow-card: 0 6px 16px rgba(0, 0, 0, 0.4);
+  --aw-shadow-header: 0 4px 20px rgba(0, 0, 0, 0.5);
+  --aw-shadow-glow-pass: 0 0 15px rgba(16, 185, 129, 0.3);
+  --aw-shadow-glow-fail: 0 0 15px rgba(239, 68, 68, 0.3);
+  --aw-shadow-glow-warning: 0 0 15px rgba(245, 158, 11, 0.3);
+}
+
+body {
+  background-color: var(--aw-color-bg-app);
+  color: var(--aw-color-text-main);
+  font-family: var(--aw-font-family);
+  margin: 0;
+  padding: 0;
+}

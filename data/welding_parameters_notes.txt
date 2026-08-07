@@ -1,0 +1,23 @@
+# AdaptWeld Welding Parameters & AWS D1.1 / ASME IX Reference Notes
+
+## 1. GMAW Operational Parameters & Training Ranges
+- Material Thickness: 2.0 mm to 12.0 mm (Nominal: 6.0 mm)
+- Welding Current: 80 A to 320 A (Nominal: 220 A)
+- Arc Voltage: 16.0 V to 32.0 V (Nominal: 24.0 V)
+- Travel Speed: 200 mm/min to 600 mm/min (Nominal: 400 mm/min)
+- Wire Feed Speed: 2.5 m/min to 13.0 m/min (Nominal: 8.0 m/min)
+- Contact Tip to Work Distance (CTWD): 8 mm to 20 mm (Nominal: 12 mm)
+- Torch Angle: 5 deg to 20 deg (Nominal: 12 deg)
+- Joint Gap Size: 0.0 mm to 4.0 mm (Nominal: 1.0 mm)
+- Fixture Misalignment: 0.0 mm to 3.0 mm (Nominal: 0.3 mm)
+
+## 2. AWS D1.1 / ASME IX Code Compliance Rules
+- Arc Heat Input Limit: Minimum 0.3 kJ/mm to Maximum 2.2 kJ/mm
+- Arc Heat Input Formula: Heat Input (kJ/mm) = (0.80 * Arc Voltage * Welding Current * 60) / (Travel Speed * 1000)
+- Burn-Through Threshold: Occurs when Joint Gap > 2.5 mm under high current (> 260 A) without travel speed adjustment.
+- Defect Safety Quality Bar: Minimum 90.0% FAIL class recall (AdaptWeld model achieves 95.3% FAIL recall).
+
+## 3. AdaptWeld 3-Tier Safety Gating Routing Rules
+- AUTO-APPLY AUTHORIZED: High confidence (Pass Prob >= 85% or <= 15%), all parameters 100% WPS compliant, in-domain.
+- RECOMMEND & CONFIRM: Moderate confidence (Pass Prob 70-85% or 15-30%), 100% WPS compliant.
+- HUMAN REVIEW REQUIRED: Low confidence (Pass Prob 30-70%) OR out-of-domain physical inputs.

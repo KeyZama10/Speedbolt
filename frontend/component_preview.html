@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AdaptWeld Design System Tokens & Component Preview</title>
+    <!-- Include Token CSS -->
+    <link rel="stylesheet" href="design_tokens.css">
+    <!-- React & Babel CDNs -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        .preview-section {
+            max-width: 1400px;
+            margin: 24px auto;
+            padding: 0 24px;
+        }
+
+        .token-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .swatch {
+            border-radius: var(--aw-radius-md);
+            padding: 16px;
+            border: 1px solid var(--aw-color-border-subtle);
+            font-weight: bold;
+            font-size: 13px;
+        }
+
+        .comp-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+            gap: 24px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="root"></div>
+
+    <!-- Include Component Code -->
+    <script type="text/babel" src="components.js"></script>
+
+    <script type="text/babel">
+        function PreviewApp() {
+            const [activeTab, setActiveTab] = React.useState('tokens');
+            const [numVal, setNumVal] = React.useState(6.0);
+            const [selVal, setSelVal] = React.useState('0');
+
+            return (
+                <div>
+                    <Nav title="⚡ AdaptWeld Design System & Component Library" subtitle="Extracted from Design Doc SOT (Section 6.2)" isConnected={true} />
+
+                    <div className="preview-section">
+                        <div style={{ marginBottom: '24px' }}>
+                            <Tabs
+                                activeTab={activeTab}
+                                onSelectTab={setActiveTab}
+                                items={[
+                                    { id: 'tokens', label: '🎨 Design System Tokens' },
+                                    { id: 'components', label: '🧩 Shared Component Gallery' }
+                                ]}
+                            />
+                        </div>
+
+                        {activeTab === 'tokens' && (
+                            <div>
+                                <Card title="🎨 Design System Tokens (Extracted Code)" icon="🎨">
+                                    <h3 style={{ color: 'var(--aw-color-accent-primary)', marginBottom: '12px' }}>1. Color Palette Tokens</h3>
+                                    <div className="token-grid">
+                                        <div className="swatch" style={{ background: '#090d16', color: '#fff' }}>
+                                            App Background<br/><code>#090d16</code>
+                                        </div>
+                                        <div className="swatch" style={{ background: '#1e293b', color: '#fff' }}>
+                                            Surface Background<br/><code>#1e293b</code>
+                                        </div>
+                                        <div className="swatch" style={{ background: '#0f172a', color: '#fff' }}>
+                                            Inner Container<br/><code>#0f172a</code>
+                                        </div>
+                                        <div className="swatch" style={{ background: '#38bdf8', color: '#000' }}>
+                                            Electric Cyan Accent<br/><code>#38bdf8</code>
+                                        </div>
+                                        <div className="swatch" style={{ background: 'rgba(16,185,129,0.2)', color: '#34d399', border: '1px solid #10b981' }}>
+                                            Pass Green<br/><code>#10b981 / #34d399</code>
+                                        </div>
+                                        <div className="swatch" style={{ background: 'rgba(239,68,68,0.2)', color: '#f87171', border: '1px solid #ef4444' }}>
+                                            Fail Red<br/><code>#ef4444 / #f87171</code>
+                                        </div>
+                                        <div className="swatch" style={{ background: 'rgba(245,158,11,0.2)', color: '#fbbf24', border: '1px solid #f59e0b' }}>
+                                            Warning Amber<br/><code>#f59e0b / #fbbf24</code>
+                                        </div>
+                                    </div>
+
+                                    <h3 style={{ color: 'var(--aw-color-accent-primary)', margin: '24px 0 12px 0' }}>2. Typography & Radii Tokens</h3>
+                                    <div className="token-grid">
+                                        <div style={{ background: '#0f172a', padding: '14px', borderRadius: '8px' }}>
+                                            <div style={{ fontSize: '24px', fontWeight: 900 }}>Heading H1 (24px, 900)</div>
+                                            <div style={{ fontSize: '18px', fontWeight: 800 }}>Heading H2 (18px, 800)</div>
+                                            <div style={{ fontSize: '15px', fontWeight: 700 }}>Heading H3 (15px, 700)</div>
+                                            <div style={{ fontSize: '14px', fontWeight: 500, color: '#cbd5e1' }}>Body text regular (14px, 500)</div>
+                                        </div>
+                                        <div style={{ background: '#0f172a', padding: '14px', borderRadius: '8px' }}>
+                                            <div style={{ marginBottom: '8px' }}>Border Radius SM: <code>6px</code></div>
+                                            <div style={{ marginBottom: '8px' }}>Border Radius MD: <code>8px</code></div>
+                                            <div style={{ marginBottom: '8px' }}>Border Radius LG: <code>12px</code></div>
+                                            <div>Border Radius Pill: <code>20px</code></div>
+                                        </div>
+                                    </div>
+                                </Card>
+                            </div>
+                        )}
+
+                        {activeTab === 'components' && (
+                            <div className="comp-grid">
+                                {/* Component 1: Buttons */}
+                                <Card title="1. Button Component" icon="🔘">
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                                        <Button label="Primary Action Button" variant="primary" onClick={() => alert('Primary Clicked')} />
+                                        <Button label="✅ Load PASS Demo" variant="demo-pass" onClick={() => alert('Pass Demo Clicked')} />
+                                        <Button label="⚠️ Force FAIL Demo" variant="demo-fail" onClick={() => alert('Fail Demo Clicked')} />
+                                        <Button label="Secondary Action Button" variant="secondary" onClick={() => alert('Secondary Clicked')} />
+                                        <Button label="Disabled Button State" variant="primary" disabled={true} />
+                                    </div>
+                                </Card>
+
+                                {/* Component 2: Badges */}
+                                <Card title="2. Badge Component" icon="🏷️">
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                                        <Badge type="pass" text="✅ WELD PASS" />
+                                        <Badge type="fail" text="⚠️ WELD FAIL" />
+                                        <Badge type="unreliable" text="⚠️ UNRELIABLE / OUT OF DOMAIN" />
+                                        <Badge type="wps" text="✅ 100% WPS COMPLIANT" />
+                                    </div>
+                                </Card>
+
+                                {/* Component 3: Inputs & Selects */}
+                                <Card title="3. Input & Select Component" icon="🎛️">
+                                    <Input label="Material Thickness" value={numVal} onChange={e => setNumVal(e.target.value)} min={2} max={12} step={0.5} unit="mm" />
+                                    <Select
+                                        label="Surface Condition"
+                                        value={selVal}
+                                        onChange={e => setSelVal(e.target.value)}
+                                        options={[
+                                            { value: '0', label: 'Clean (0)' },
+                                            { value: '1', label: 'Mill Scale (1)' },
+                                            { value: '2', label: 'Contaminated (2)' }
+                                        ]}
+                                    />
+                                </Card>
+
+                                {/* Component 4: Stat Tiles */}
+                                <Card title="4. StatTile Component" icon="📊">
+                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                                        <StatTile label="Pass Probability" value="99.1%" color="var(--aw-color-pass-text)" />
+                                        <StatTile label="Arc Heat Input" value="0.634 kJ/mm" color="var(--aw-color-accent-primary)" />
+                                        <StatTile label="FAIL Recall" value="95.3%" subtext="Target ≥ 90%" color="var(--aw-color-pass-text)" />
+                                        <StatTile label="ROC-AUC" value="0.985" color="var(--aw-color-accent-primary)" />
+                                    </div>
+                                </Card>
+
+                                {/* Component 5: Alert Banners */}
+                                <Card title="5. Banner Component" icon="⚠️">
+                                    <Banner
+                                        type="warning"
+                                        title="⚠️ OUT OF MODEL RANGE — PREDICTION UNRELIABLE"
+                                        message="One or more feature inputs fall outside physical training domain bounds. Forced safety routing to HUMAN REVIEW REQUIRED."
+                                    />
+                                    <Banner
+                                        type="info"
+                                        title="ℹ️ System Note"
+                                        message="FastAPI REST Backend server connected on port 8000."
+                                    />
+                                </Card>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        }
+
+        ReactDOM.createRoot(document.getElementById('root')).render(<PreviewApp />);
+    </script>
+</body>
+</html>
