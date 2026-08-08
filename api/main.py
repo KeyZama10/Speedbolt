@@ -17,6 +17,8 @@ import utils.model_contract as mc
 import utils.explainability as exp
 import utils.optimizer as opt
 import utils.adaptation_engine as adapt
+import utils.learning_system as ls
+import utils.ROI_estimator as roi
 
 # Initialize FastAPI App
 app = FastAPI(
@@ -57,6 +59,9 @@ class RecommendInput(BaseModel):
     joint_gap_mm: float = Field(1.0, ge=0.0, le=4.0)
     fixture_misalign_mm: float = Field(0.0, ge=0.0, le=3.0)
     surface_condition: int = Field(0, ge=0, le=2)
+    current_A: Optional[float] = Field(220.0, ge=80.0, le=320.0)
+    voltage_V: Optional[float] = Field(24.0, ge=16.0, le=32.0)
+    travel_speed_mm_min: Optional[float] = Field(400.0, ge=200.0, le=600.0)
     productivity_weight: float = Field(0.5, description="0.0=Energy Savings, 1.0=Speed Productivity")
     wps_profile: str = Field("Structural Steel (AWS D1.1 / ASME IX)")
 
@@ -289,4 +294,143 @@ def process_batch_welds(batch_items: List[WeldInput]):
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+class PrecedentInput(BaseModel):
+    material_thickness_mm: float = Field(6.0, ge=2.0, le=12.0)
+    current_A: float = Field(220.0, ge=80.0, le=320.0)
+    voltage_V: float = Field(24.0, ge=16.0, le=32.0)
+    travel_speed_mm_min: float = Field(400.0, ge=200.0, le=600.0)
+    wire_feed_speed_m_min: float = Field(8.8, ge=2.5, le=13.0)
+    ctwd_mm: float = Field(15.0, ge=8.0, le=20.0)
+    torch_angle_deg: float = Field(10.0, ge=5.0, le=20.0)
+    joint_gap_mm: float = Field(1.0, ge=0.0, le=4.0)
+    fixture_misalign_mm: float = Field(0.0, ge=0.0, le=3.0)
+    surface_condition: int = Field(0, ge=0, le=2)
+
+
+class AdaptInput(BaseModel):
+    fixed_conditions: Dict[str, Any]
+    baseline_params: Dict[str, Any]
+    productivity_weight: float = Field(0.5)
+    wps_profile: str = Field("Structural Steel (AWS D1.1 / ASME IX)")
+
+
+class ExportQAInput(BaseModel):
+    conditions: Dict[str, Any]
+    prediction_outcome: Dict[str, Any]
+    optimization_outcome: Dict[str, Any]
+    gating_outcome: Dict[str, Any]
+    shap_sentences: List[str]
+    wps_profile: str = Field("Structural Steel (AWS D1.1 / ASME IX)")
+    precedents: Optional[List[Dict[str, Any]]] = None
+
+
+@app.get("/analytics")
+def get_analytics():
+    """
+    GET /analytics — Dynamic analytics dashboard data (F6 learning curves, F8 ROI benchmark, dataset audits).
+    """
+    try:
+        model = ms.load_model()
+        eval_metrics = mc.evaluate_model_performance(model)
+        audit_info = mc.evaluate_dataset_quality_audit()
+        roi_info = roi.evaluate_10_job_benchmark()
+        learning_info = ls.compute_learning_curve_data()
+        
+        # Serialize numpy arrays if present
+        if 'confusion_matrix' in eval_metrics and hasattr(eval_metrics['confusion_matrix'], 'tolist'):
+            eval_metrics['confusion_matrix'] = eval_metrics['confusion_matrix'].tolist()
+        if 'fpr' in eval_metrics and hasattr(eval_metrics['fpr'], 'tolist'):
+            eval_metrics['fpr'] = eval_metrics['fpr'].tolist()
+        if 'tpr' in eval_metrics and hasattr(eval_metrics['tpr'], 'tolist'):
+            eval_metrics['tpr'] = eval_metrics['tpr'].tolist()
+        if 'physics_correlations' in audit_info and hasattr(audit_info['physics_correlations'], 'to_dict'):
+            audit_info['physics_correlations'] = audit_info['physics_correlations'].to_dict(orient="records")
+            
+        # Serialize roi benchmark tables
+        if 'results_table' in roi_info and hasattr(roi_info['results_table'], 'to_dict'):
+            roi_info['results_table'] = roi_info['results_table'].to_dict(orient="records")
+            
+        return {
+            "model_performance": eval_metrics,
+            "data_quality_audit": audit_info,
+            "roi_benchmark": roi_info,
+            "learning_curve": learning_info,
+            "status": "success"
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/precedents")
+def get_historical_precedents(payload: PrecedentInput):
+    """
+    POST /precedents — Retrieves top 3 KNN historical precedents from production memory (F9).
+    """
+    try:
+        conditions = payload.dict()
+        precedents = ls.get_knn_precedents(conditions, k=3)
+        return {
+            "precedents": precedents,
+            "status": "success"
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/adapt")
+def run_adaptation(payload: AdaptInput):
+    """
+    POST /adapt — Runs the 5-Stage Closed-Loop adaptation control loop (F5).
+    """
+    try:
+        model = ms.load_model()
+        res = adapt.run_5_stage_closed_loop_adaptation(
+            fixed_conditions=payload.fixed_conditions,
+            baseline_params=payload.baseline_params,
+            model=model,
+            productivity_weight=payload.productivity_weight,
+            wps_profile=payload.wps_profile
+        )
+        return {
+            "adaptation": res,
+            "status": "success"
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/export-qa")
+def export_qa_report(payload: ExportQAInput):
+    """
+    POST /export-qa — Generates a downloadable CSV string and text report for QA Traceability (F14).
+    """
+    try:
+        csv_str = generate_weld_qa_record_csv(
+            conditions=payload.conditions,
+            pred_outcome=payload.prediction_outcome,
+            opt_outcome=payload.optimization_outcome,
+            gating_outcome=payload.gating_outcome,
+            shap_sentences=payload.shap_sentences,
+            wps_profile=payload.wps_profile,
+            precedents=payload.precedents
+        )
+        report_text = generate_weld_qa_record_text(
+            conditions=payload.conditions,
+            pred_outcome=payload.prediction_outcome,
+            opt_outcome=payload.optimization_outcome,
+            gating_outcome=payload.gating_outcome,
+            shap_sentences=payload.shap_sentences,
+            wps_profile=payload.wps_profile,
+            precedents=payload.precedents
+        )
+        return {
+            "csv_content": csv_str,
+            "text_report": report_text,
+            "status": "success"
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
 

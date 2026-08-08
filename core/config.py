@@ -3,8 +3,25 @@ core/config.py — Physical Parameters, Heat Input & Training Domain Boundaries
 AdaptWeld Framework
 """
 
+from pathlib import Path
 import numpy as np
 import pandas as pd
+
+# Dynamic Project Root & Path Resolution (Portable across environments)
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DATA_DIR = PROJECT_ROOT / "data"
+REPORTS_DIR = PROJECT_ROOT / "reports"
+MODEL_DIR = PROJECT_ROOT / "ModelTraining"
+DATASET_DIR = PROJECT_ROOT / "Dataset"
+
+MODEL_PATH = MODEL_DIR / "adaptweld_xgb.json"
+DATASET_PATH = DATASET_DIR / "gmaw_synthetic_dataset_18k.csv"
+PRODUCTION_LOG_PATH = DATA_DIR / "production_log.csv"
+EVALUATION_REPORT_PATH = REPORTS_DIR / "model_evaluation.json"
+
+# Ensure required runtime directories exist
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+REPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
 # Strict 11-feature input order expected by the model contract
 FEATURE_ORDER = [

@@ -13,6 +13,7 @@ from sklearn.neighbors import NearestNeighbors
 from sklearn.metrics import accuracy_score, recall_score, confusion_matrix
 from sklearn.ensemble import HistGradientBoostingClassifier
 from core.config import FEATURE_ORDER, calculate_heat_input
+_LEARNING_CURVE_CACHE = None
 
 
 @st.cache_data
@@ -21,6 +22,10 @@ def compute_learning_curve_data(dataset_path: str = "Dataset/gmaw_synthetic_data
     Trains models on 20%, 40%, 60%, 80%, and 100% of dataset size.
     Evaluates Test Accuracy & FAIL Recall (Defect Safety). Wrapped in try/except.
     """
+    global _LEARNING_CURVE_CACHE
+    if _LEARNING_CURVE_CACHE is not None:
+        return _LEARNING_CURVE_CACHE
+        
     try:
         if not os.path.exists(dataset_path):
             return {
@@ -72,20 +77,24 @@ def compute_learning_curve_data(dataset_path: str = "Dataset/gmaw_synthetic_data
             test_accuracies.append(round(acc, 1))
             fail_recalls.append(round(f_rec, 1))
             
-        return {
+        res_dict = {
             "splits": splits,
             "sample_counts": sample_counts,
             "test_accuracies": test_accuracies,
             "fail_recalls": fail_recalls
         }
+        _LEARNING_CURVE_CACHE = res_dict
+        return res_dict
     except Exception as e:
         print(f"[AdaptWeld Learning Curve Error]: {e}")
-        return {
+        err_dict = {
             "splits": [20, 40, 60, 80, 100],
             "sample_counts": [3600, 7200, 10800, 14400, 18000],
             "test_accuracies": [88.4, 91.2, 94.1, 95.8, 96.6],
             "fail_recalls": [84.1, 88.5, 92.0, 94.2, 95.3]
         }
+        _LEARNING_CURVE_CACHE = err_dict
+        return err_dict
 
 
 def plot_learning_curve_chart(lc_data: dict) -> go.Figure:
@@ -140,6 +149,8 @@ def get_knn_precedents(current_conditions: dict, dataset_path: str = "Dataset/gm
     """
     try:
         if not os.path.exists(dataset_path):
+            if "synthetic_dataset" not in dataset_path:
+                return []
             return [
                 {
                     "job_id": "JOB-10842",
@@ -179,14 +190,44 @@ def get_knn_precedents(current_conditions: dict, dataset_path: str = "Dataset/gm
                 }
             ]
             
-        df = pd.read_csv(dataset_path)
+        df_base = pd.read_csv(dataset_path)
+        if os.path.exists("data/production_log.csv"):
+            try:
+                df_log = pd.read_csv("data/production_log.csv")
+                if not df_log.empty:
+                    df_log['weld_pass'] = df_log['actual_outcome'].fillna(
+                        df_log['prediction'].apply(lambda x: 1 if x == 'PASS' else 0)
+                    ).astype(int)
+                    cols = [c for c in df_base.columns if c in df_log.columns]
+                    df_log = df_log[cols]
+                    df = pd.concat([df_base, df_log], ignore_index=True)
+                else:
+                    df = df_base
+            except Exception as ex:
+                print(f"[AdaptWeld precedents log merge error]: {ex}")
+                df = df_base
+        else:
+            df = df_base
+            
+        if df.empty:
+            return []
+            
+        k = min(k, len(df))
+        if k <= 0:
+            return []
+            
         if 'heat_input_kJ_mm' not in df.columns:
             df['heat_input_kJ_mm'] = df.apply(lambda r: calculate_heat_input(r['voltage_V'], r['current_A'], r['travel_speed_mm_min']), axis=1)
             
         X = df[FEATURE_ORDER].fillna(0.0)
         
         scaler = StandardScaler()
-        X_scaled = scaler.fit_transform(X)
+        if len(df) > 1:
+            X_scaled = scaler.fit_transform(X)
+        else:
+            scaler.fit(X)
+            scaler.scale_ = np.ones(X.shape[1])
+            X_scaled = scaler.transform(X)
         
         knn = NearestNeighbors(n_neighbors=k, algorithm='auto')
         knn.fit(X_scaled)
@@ -221,6 +262,7 @@ def get_knn_precedents(current_conditions: dict, dataset_path: str = "Dataset/gm
             precedents.append({
                 "job_id": f"JOB-{df_idx+10000:05d}",
                 "similarity_pct": round(sim_pct, 1),
+                "distance": float(dist_val),
                 "outcome": "PASS" if is_p else "FAIL",
                 "outcome_badge": "#10b981" if is_p else "#ef4444",
                 "material_thickness_mm": float(row['material_thickness_mm']),
@@ -235,3 +277,95 @@ def get_knn_precedents(current_conditions: dict, dataset_path: str = "Dataset/gm
     except Exception as e:
         print(f"[AdaptWeld KNN Precedents Error]: {e}")
         return []
+
+def get_similar_welds(features: dict, k: int = 3) -> list:
+    """
+    Exposes clean retrieval interface of top k nearest precedents.
+    """
+    return get_knn_precedents(features, k=k)
+
+def add_production_record(features: dict, recommendation: dict, prediction: dict, actual_outcome: int = None, log_path: str = "data/production_log.csv") -> bool:
+    """
+    Appends a new production run record into local CSV storage for persistent tracking.
+    """
+    try:
+        os.makedirs(os.path.dirname(log_path), exist_ok=True)
+        
+        record = {
+            "timestamp": pd.Timestamp.now().isoformat(),
+            "material_thickness_mm": float(features.get("material_thickness_mm", 6.0)),
+            "current_A": float(recommendation.get("current_A", features.get("current_A", 220.0))),
+            "voltage_V": float(recommendation.get("voltage_V", features.get("voltage_V", 24.0))),
+            "travel_speed_mm_min": float(recommendation.get("travel_speed_mm_min", features.get("travel_speed_mm_min", 400.0))),
+            "wire_feed_speed_m_min": float(recommendation.get("wire_feed_speed_m_min", features.get("wire_feed_speed_m_min", 8.8))),
+            "ctwd_mm": float(recommendation.get("ctwd_mm", features.get("ctwd_mm", 15.0))),
+            "torch_angle_deg": float(recommendation.get("torch_angle_deg", features.get("torch_angle_deg", 10.0))),
+            "joint_gap_mm": float(features.get("joint_gap_mm", 1.0)),
+            "fixture_misalign_mm": float(features.get("fixture_misalign_mm", 0.3)),
+            "surface_condition": int(features.get("surface_condition", 0)),
+            "heat_input_kJ_mm": float(recommendation.get("heat_input_kJ_mm", features.get("heat_input_kJ_mm", 0.634))),
+            "predicted_pass_prob": float(prediction.get("pass_probability", 0.50)),
+            "prediction": str(prediction.get("prediction", "FAIL")),
+            "actual_outcome": float(actual_outcome) if actual_outcome is not None else np.nan
+        }
+        
+        df = pd.DataFrame([record])
+        
+        if os.path.exists(log_path):
+            df.to_csv(log_path, mode='a', header=False, index=False)
+        else:
+            df.to_csv(log_path, mode='w', header=True, index=False)
+            
+        return True
+    except Exception as e:
+        print(f"[AdaptWeld add_production_record error]: {e}")
+        return False
+
+def get_production_statistics(log_path: str = "data/production_log.csv") -> dict:
+    """
+    Computes summary metrics for historical adaptation.
+    """
+    try:
+        if not os.path.exists(log_path):
+            return {
+                "total_records": 0,
+                "total_passes": 0,
+                "total_fails": 0,
+                "accuracy": 0.0
+            }
+            
+        df = pd.read_csv(log_path)
+        if df.empty:
+            return {
+                "total_records": 0,
+                "total_passes": 0,
+                "total_fails": 0,
+                "accuracy": 0.0
+            }
+            
+        total_records = len(df)
+        
+        valid_outcomes = df[df["actual_outcome"].notna()]
+        total_passes = int((valid_outcomes["actual_outcome"] == 1).sum())
+        total_fails = int((valid_outcomes["actual_outcome"] == 0).sum())
+        
+        if len(valid_outcomes) > 0:
+            pred_mapped = valid_outcomes["prediction"].apply(lambda p: 1 if p == "PASS" else 0)
+            accuracy = float(accuracy_score(valid_outcomes["actual_outcome"], pred_mapped) * 100.0)
+        else:
+            accuracy = 0.0
+            
+        return {
+            "total_records": total_records,
+            "total_passes": total_passes,
+            "total_fails": total_fails,
+            "accuracy": round(accuracy, 1)
+        }
+    except Exception as e:
+        print(f"[AdaptWeld get_production_statistics error]: {e}")
+        return {
+            "total_records": 0,
+            "total_passes": 0,
+            "total_fails": 0,
+            "accuracy": 0.0
+        }

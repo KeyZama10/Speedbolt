@@ -93,3 +93,77 @@ def detect_fabrication_disturbances(current_conditions: dict) -> dict:
         "badge_color": badge_color,
         "disturbance_flags": flags
     }
+
+def analyze_disturbances(current_conditions: dict) -> list:
+    """
+    Analyzes current shop-floor conditions and returns a structured list of detected disturbances.
+    Each item contains: detected, severity, affected_feature, current_value, expected_value, engineering_interpretation, recommended_action.
+    Labeled as Simulated Sensor Input for demonstration.
+    """
+    disturbances = []
+    
+    thick = float(current_conditions.get('material_thickness_mm', 6.0))
+    gap = float(current_conditions.get('joint_gap_mm', 0.5))
+    misalign = float(current_conditions.get('fixture_misalign_mm', 0.0))
+    surf = float(current_conditions.get('surface_condition', 0))
+    
+    # 1. Joint Gap Expansion
+    gap_nominal = NOMINAL_BASELINES['joint_gap_mm']['mean']
+    gap_dev = gap - gap_nominal
+    if gap_dev > NOMINAL_BASELINES['joint_gap_mm']['tolerance']:
+        severity = "HIGH" if gap > 2.0 else "MEDIUM"
+        disturbances.append({
+            "detected": True,
+            "severity": severity,
+            "affected_feature": "joint_gap_mm",
+            "current_value": gap,
+            "expected_value": gap_nominal,
+            "engineering_interpretation": f"Joint gap has expanded by {gap_dev:.2f} mm from nominal baseline. Simulated Sensor Input.",
+            "recommended_action": "Reduce current / heat input or adjust travel speed to prevent burn-through / melt-through."
+        })
+        
+    # 2. Fixture Misalignment
+    mis_nominal = NOMINAL_BASELINES['fixture_misalign_mm']['mean']
+    if misalign > NOMINAL_BASELINES['fixture_misalign_mm']['tolerance']:
+        severity = "HIGH" if misalign > 1.5 else "MEDIUM"
+        disturbances.append({
+            "detected": True,
+            "severity": severity,
+            "affected_feature": "fixture_misalign_mm",
+            "current_value": misalign,
+            "expected_value": mis_nominal,
+            "engineering_interpretation": f"Fixture alignment deviation detected. Asymmetric heat sink. Simulated Sensor Input.",
+            "recommended_action": "Apply torch offset or torch angle tilt adjustment to compensate for unequal thermal mass."
+        })
+        
+    # 3. Surface Contamination
+    surf_nominal = NOMINAL_BASELINES['surface_condition']['mean']
+    if surf > surf_nominal:
+        surf_label = {1: 'Mill Scale', 2: 'Contaminated'}.get(int(surf), 'Contaminated')
+        severity = "HIGH" if surf == 2 else "MEDIUM"
+        disturbances.append({
+            "detected": True,
+            "severity": severity,
+            "affected_feature": "surface_condition",
+            "current_value": surf,
+            "expected_value": surf_nominal,
+            "engineering_interpretation": f"Surface contamination ({surf_label}) detected. Risk of porosity and arc instability. Simulated Sensor Input.",
+            "recommended_action": "Increase arc voltage slightly to stabilize arc or schedule pre-weld surface cleaning."
+        })
+        
+    # 4. Material Thickness Variation
+    thick_nominal = NOMINAL_BASELINES['material_thickness_mm']['mean']
+    thick_dev = abs(thick - thick_nominal)
+    if thick_dev > NOMINAL_BASELINES['material_thickness_mm']['tolerance']:
+        severity = "HIGH" if thick_dev > 3.0 else "MEDIUM"
+        disturbances.append({
+            "detected": True,
+            "severity": severity,
+            "affected_feature": "material_thickness_mm",
+            "current_value": thick,
+            "expected_value": thick_nominal,
+            "engineering_interpretation": f"Base material thickness deviates by {thick_dev:.1f} mm from design nominal. Simulated Sensor Input.",
+            "recommended_action": "Recalibrate heat input parameters to match updated thermal mass heat-sink requirements."
+        })
+        
+    return disturbances

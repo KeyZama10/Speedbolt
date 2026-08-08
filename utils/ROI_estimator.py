@@ -143,3 +143,58 @@ def plot_benchmark_comparison_chart(bm_data: dict) -> go.Figure:
         fig_f = go.Figure()
         fig_f.update_layout(title="Benchmark Comparison (Fallback)", template="plotly_dark")
         return fig_f
+
+def calculate_reprogramming_roi(
+    manual_reprogram_time_mins: float = 45.0,
+    labor_cost_per_hour: float = 75.0,
+    changeovers_per_day: float = 3.0,
+    annual_production_days: float = 250.0,
+    adaptation_time_mins: float = 2.0,
+    downtime_cost_per_hour: float = 150.0
+) -> dict:
+    """
+    Quantifies the business value of reducing manual cobot reprogramming.
+    Uses configurable assumptions labeled as 'Demo assumption'.
+    """
+    try:
+        total_changeovers_year = changeovers_per_day * annual_production_days
+        
+        # Manual downtime hours per year
+        manual_downtime_hours = (manual_reprogram_time_mins / 60.0) * total_changeovers_year
+        
+        # Adapted downtime hours per year
+        adapted_downtime_hours = (adaptation_time_mins / 60.0) * total_changeovers_year
+        
+        # Time saved
+        time_saved_hours = manual_downtime_hours - adapted_downtime_hours
+        
+        # Savings
+        labor_savings = time_saved_hours * labor_cost_per_hour
+        downtime_savings = time_saved_hours * downtime_cost_per_hour
+        total_annual_savings = labor_savings + downtime_savings
+        
+        demo_investment = 15000.0
+        roi_pct = (total_annual_savings / demo_investment) * 100.0 if demo_investment > 0 else 0.0
+        
+        return {
+            "manual_downtime_hours": round(manual_downtime_hours, 1),
+            "adapted_downtime_hours": round(adapted_downtime_hours, 1),
+            "time_saved_hours": round(time_saved_hours, 1),
+            "labor_savings": round(labor_savings, 2),
+            "downtime_savings": round(downtime_savings, 2),
+            "annualized_savings": round(total_annual_savings, 2),
+            "demo_investment": demo_investment,
+            "roi_pct": round(roi_pct, 1)
+        }
+    except Exception as e:
+        print(f"[AdaptWeld ROI calculation error]: {e}")
+        return {
+            "manual_downtime_hours": 0.0,
+            "adapted_downtime_hours": 0.0,
+            "time_saved_hours": 0.0,
+            "labor_savings": 0.0,
+            "downtime_savings": 0.0,
+            "annualized_savings": 0.0,
+            "demo_investment": 15000.0,
+            "roi_pct": 0.0
+        }

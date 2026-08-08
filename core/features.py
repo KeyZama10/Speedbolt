@@ -70,12 +70,16 @@ def validate_and_prepare_features(conditions: dict) -> pd.DataFrame:
     return format_feature_dataframe(conditions)
 
 
-def generate_weld_qa_record_csv(conditions: dict, pred_outcome: dict, opt_outcome: dict, gating_outcome: dict, shap_sentences: list, wps_profile: str = "Structural Steel (AWS D1.1 / ASME IX)") -> str:
+def generate_weld_qa_record_csv(conditions: dict, pred_outcome: dict, opt_outcome: dict, gating_outcome: dict, shap_sentences: list, wps_profile: str = "Structural Steel (AWS D1.1 / ASME IX)", precedents: list = None) -> str:
     """
     Generates a clean downloadable CSV string for QA Traceability (Inputs, Heat Input, Prediction, WPS, Gating, SHAP).
     """
-    rec_p = opt_outcome.get('recommended_params', {})
+    rec_p = opt_outcome.get('recommended_params', opt_outcome.get('recommended_parameters', {}))
     
+    precedents_str = ""
+    if precedents:
+        precedents_str = "|".join([f"{p.get('job_id','JOB')}(Sim:{p.get('similarity_pct',0)}%,{p.get('outcome','PASS')})" for p in precedents])
+        
     row_data = {
         "Timestamp": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "WPS_Profile": wps_profile,
@@ -90,29 +94,33 @@ def generate_weld_qa_record_csv(conditions: dict, pred_outcome: dict, opt_outcom
         "CTWD_mm": conditions.get('ctwd_mm', 15.0),
         "Torch_Angle_deg": conditions.get('torch_angle_deg', 0.0),
         "Arc_Heat_Input_kJ_mm": calculate_heat_input(conditions.get('voltage_V', 22.0), conditions.get('current_A', 180.0), conditions.get('travel_speed_mm_min', 380.0)),
-        "Prediction_Outcome": pred_outcome.get('label', 'PASS'),
-        "Pass_Probability_Pct": round(pred_outcome.get('prob_pass', 0.95) * 100.0, 2),
+        "Prediction_Outcome": pred_outcome.get('label', pred_outcome.get('prediction', 'PASS')),
+        "Pass_Probability_Pct": round(pred_outcome.get('prob_pass', pred_outcome.get('pass_probability', 0.95)) * 100.0, 2),
+        "Defect_Probability_Pct": round(pred_outcome.get('prob_fail', pred_outcome.get('defect_probability', 0.05)) * 100.0, 2),
+        "Confidence_Level": gating_outcome.get('confidence_level', gating_outcome.get('level', 'HIGH')),
+        "Safety_Gate_Decision": gating_outcome.get('decision', gating_outcome.get('routing', 'AUTO-APPLY')),
+        "Adaptation_Status": gating_outcome.get('routing', 'AUTO-APPLY'),
         "Recommended_Current_A": rec_p.get('current_A', 180.0),
         "Recommended_Voltage_V": rec_p.get('voltage_V', 22.0),
         "Recommended_Speed_mm_min": rec_p.get('travel_speed_mm_min', 380.0),
-        "WPS_Compliance": "COMPLIANT" if opt_outcome.get('wps_check', {}).get('is_compliant', True) else "NON-COMPLIANT",
-        "Confidence_Gating_Routing": gating_outcome.get('routing', 'AUTO-APPLY'),
+        "WPS_Compliance": "COMPLIANT" if opt_outcome.get('wps_check', opt_outcome.get('constraint_checks', {})).get('is_compliant', True) else "NON-COMPLIANT",
         "Probability_Boundary_Distance": round(gating_outcome.get('prob_distance', 0.48), 3),
-        "Novelty_Status": "NOVEL" if gating_outcome.get('is_novel', False) else "IN-DISTRIBUTION",
+        "Novelty_Status": "NOVEL" if gating_outcome.get('is_novel', gating_outcome.get('novel_input', False)) else "IN-DISTRIBUTION",
         "SHAP_Top_Factor_1": shap_sentences[0] if len(shap_sentences) > 0 else "",
         "SHAP_Top_Factor_2": shap_sentences[1] if len(shap_sentences) > 1 else "",
-        "SHAP_Top_Factor_3": shap_sentences[2] if len(shap_sentences) > 2 else ""
+        "SHAP_Top_Factor_3": shap_sentences[2] if len(shap_sentences) > 2 else "",
+        "Historical_Precedents": precedents_str
     }
     
     df = pd.DataFrame([row_data])
     return df.to_csv(index=False)
 
 
-def generate_weld_qa_record_text(conditions: dict, pred_outcome: dict, opt_outcome: dict, gating_outcome: dict, shap_sentences: list, wps_profile: str = "Structural Steel (AWS D1.1 / ASME IX)") -> str:
+def generate_weld_qa_record_text(conditions: dict, pred_outcome: dict, opt_outcome: dict, gating_outcome: dict, shap_sentences: list, wps_profile: str = "Structural Steel (AWS D1.1 / ASME IX)", precedents: list = None) -> str:
     """
     Generates a formatted text QA Inspection & Traceability Report.
     """
-    rec_p = opt_outcome.get('recommended_params', {})
+    rec_p = opt_outcome.get('recommended_params', opt_outcome.get('recommended_parameters', {}))
     hi = calculate_heat_input(conditions.get('voltage_V', 22.0), conditions.get('current_A', 180.0), conditions.get('travel_speed_mm_min', 380.0))
     
     report = f"""================================================================================
@@ -137,9 +145,9 @@ Active WPS Profile: {wps_profile}
 --------------------------------------------------------------------------------
 2. ML PREDICTION & QUALITY OUTCOME
 --------------------------------------------------------------------------------
-• Quality Label      : {pred_outcome.get('label', 'PASS')}
-• Pass Probability   : {pred_outcome.get('prob_pass', 0.95)*100:.2f}%
-• Defect Risk        : {pred_outcome.get('prob_fail', 0.05)*100:.2f}%
+• Quality Label      : {pred_outcome.get('label', pred_outcome.get('prediction', 'PASS'))}
+• Pass Probability   : {pred_outcome.get('prob_pass', pred_outcome.get('pass_probability', 0.95))*100:.2f}%
+• Defect Risk        : {pred_outcome.get('prob_fail', pred_outcome.get('defect_probability', 0.05))*100:.2f}%
 
 --------------------------------------------------------------------------------
 3. RECOMMENDED ADAPTED SETPOINTS (SURROGATE OPTIMIZER)
@@ -147,15 +155,17 @@ Active WPS Profile: {wps_profile}
 • Adapted Current    : {rec_p.get('current_A', 180.0):.0f} A
 • Adapted Voltage    : {rec_p.get('voltage_V', 22.0):.1f} V
 • Adapted Speed      : {rec_p.get('travel_speed_mm_min', 380.0):.0f} mm/min
-• WPS Compliance     : {"✅ 100% COMPLIANT" if opt_outcome.get('wps_check', {}).get('is_compliant', True) else "⚠️ NON-COMPLIANT"}
+• WPS Compliance     : {"✅ 100% COMPLIANT" if opt_outcome.get('wps_check', opt_outcome.get('constraint_checks', {})).get('is_compliant', True) else "⚠️ NON-COMPLIANT"}
 • Energy Savings     : {opt_outcome.get('energy_savings_pct', 0.0):.1f}% vs baseline
 
 --------------------------------------------------------------------------------
 4. CONFIDENCE SAFETY GATING & ROUTING
 --------------------------------------------------------------------------------
-• Decision Routing   : {gating_outcome.get('routing', 'AUTO-APPLY')}
+• Decision Routing   : {gating_outcome.get('routing', gating_outcome.get('decision', 'AUTO-APPLY'))}
+• Confidence Level   : {gating_outcome.get('confidence_level', gating_outcome.get('level', 'HIGH'))}
+• Adaptation Status  : {gating_outcome.get('routing', gating_outcome.get('decision', 'AUTO-APPLY'))}
 • Boundary Distance  : {gating_outcome.get('prob_distance', 0.48):.3f}
-• Novelty Status     : {"NOVEL OUT-OF-DISTRIBUTION" if gating_outcome.get('is_novel', False) else "IN-DISTRIBUTION"}
+• Novelty Status     : {"NOVEL OUT-OF-DISTRIBUTION" if gating_outcome.get('is_novel', gating_outcome.get('novel_input', False)) else "IN-DISTRIBUTION"}
 • Gating Rationale   : {gating_outcome.get('reason', '')}
 
 --------------------------------------------------------------------------------
@@ -165,5 +175,14 @@ Active WPS Profile: {wps_profile}
     for s in shap_sentences:
         report += f"{s}\n"
         
+    if precedents:
+        report += """
+--------------------------------------------------------------------------------
+6. HISTORICAL PRECEDENTS RETRIEVED (KNN SIMILARITY SEARCH)
+--------------------------------------------------------------------------------
+"""
+        for p in precedents[:3]:
+            report += f"• Precedent Job: {p.get('job_id','JOB')} | Similarity: {p.get('similarity_pct',0)}% | Outcome: {p.get('outcome','PASS')}\n"
+            
     report += "================================================================================\n"
     return report

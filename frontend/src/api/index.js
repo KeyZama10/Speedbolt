@@ -87,3 +87,48 @@ export async function sendChatMessage(userQuery, weldContext) {
   if (!res.ok) throw new Error(`Chat API Error: ${res.statusText}`);
   return await res.json();
 }
+
+/**
+ * Get top 3 KNN historical precedents.
+ */
+export async function getPrecedents(weldInput) {
+  const res = await fetch(`${API_BASE}/precedents`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(weldInput)
+  });
+  if (!res.ok) throw new Error(`Precedents API Error: ${res.statusText}`);
+  return await res.json();
+}
+
+/**
+ * Run 5-stage closed loop control adaptation.
+ */
+export async function runAdaptation(fixedConditions, baselineParams, productivityWeight = 0.5, wpsProfile = "Structural Steel (AWS D1.1 / ASME IX)") {
+  const res = await fetch(`${API_BASE}/adapt`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      fixed_conditions: fixedConditions,
+      baseline_params: baselineParams,
+      productivity_weight: productivityWeight,
+      wps_profile: wpsProfile
+    })
+  });
+  if (!res.ok) throw new Error(`Adaptation API Error: ${res.statusText}`);
+  return await res.json();
+}
+
+/**
+ * Generate weld QA records.
+ */
+export async function exportQAReport(exportQAInput) {
+  const res = await fetch(`${API_BASE}/export-qa`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(exportQAInput)
+  });
+  if (!res.ok) throw new Error(`Export QA API Error: ${res.statusText}`);
+  return await res.json();
+}
+

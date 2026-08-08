@@ -28,6 +28,17 @@ def get_background_sample():
     return _BG_SAMPLE
 
 
+def generate_synthetic_background(n_samples: int = 40) -> pd.DataFrame:
+    """
+    Generates a synthetic background DataFrame for SHAP explanation when background sample file is missing.
+    """
+    bg = get_background_sample()
+    if bg is not None:
+        return bg.sample(min(n_samples, len(bg)), random_state=42)
+    # Fallback to zero-filled dataframe with correct columns
+    return pd.DataFrame(np.zeros((n_samples, len(FEATURE_ORDER))), columns=FEATURE_ORDER)
+
+
 @st.cache_resource
 def get_shap_explainer(_model):
     """
@@ -43,24 +54,37 @@ def get_shap_explainer(_model):
         elif bg_sample is not None:
             def predict_prob_pass(x):
                 df_x = pd.DataFrame(x, columns=FEATURE_ORDER)
-                return _model.predict_proba(df_x)[:, 1]
+                if hasattr(_model, 'predict_proba'):
+                    return _model.predict_proba(df_x)[:, 1]
+                else:
+                    import xgboost as xgb
+                    return _model.predict(xgb.DMatrix(df_x))
             return shap.Explainer(predict_prob_pass, bg_sample)
         else:
             dummy_bg = pd.DataFrame(np.zeros((10, len(FEATURE_ORDER))), columns=FEATURE_ORDER)
             def predict_prob_pass(x):
                 df_x = pd.DataFrame(x, columns=FEATURE_ORDER)
-                return _model.predict_proba(df_x)[:, 1]
+                if hasattr(_model, 'predict_proba'):
+                    return _model.predict_proba(df_x)[:, 1]
+                else:
+                    import xgboost as xgb
+                    return _model.predict(xgb.DMatrix(df_x))
             return shap.Explainer(predict_prob_pass, dummy_bg)
     except Exception as e:
         print(f"[AdaptWeld SHAP Explainer Error]: {e}")
         return None
 
 
-def compute_shap_explanation(_model, input_df: pd.DataFrame) -> tuple:
+def compute_shap_explanation(_model, input_df) -> tuple:
     """
     Computes real SHAP feature attribution values and percentage contributions for current input.
     Returns (shap_values, base_value, contributions_df).
+    Accepts a DataFrame or a (DataFrame, extras) tuple from ms.prepare_input_dataframe.
     """
+    # Unwrap if caller passed a tuple
+    if isinstance(input_df, tuple):
+        input_df = input_df[0]
+
     try:
         df_in = input_df[FEATURE_ORDER]
         explainer = get_shap_explainer(_model)
@@ -104,11 +128,15 @@ def compute_shap_explanation(_model, input_df: pd.DataFrame) -> tuple:
         fallback_vals = [0.095, -0.067, -0.066, -0.040, 0.034, 0.019, 0.015, 0.012, 0.007, 0.004, 0.002]
         tot = sum(abs(v) for v in fallback_vals)
         fallback_pcts = [(abs(v) / tot) * 100.0 for v in fallback_vals]
-        
+        # Safe feature_value extraction
+        try:
+            fv = input_df[FEATURE_ORDER].iloc[0].values if hasattr(input_df, '__getitem__') else [0.0] * len(FEATURE_ORDER)
+        except Exception:
+            fv = [0.0] * len(FEATURE_ORDER)
         contrib_df = pd.DataFrame({
             'feature': FEATURE_ORDER,
             'shap_value': fallback_vals,
-            'feature_value': input_df[FEATURE_ORDER].iloc[0].values,
+            'feature_value': fv,
             'abs_shap': [abs(v) for v in fallback_vals],
             'shap_pct': fallback_pcts
         })
