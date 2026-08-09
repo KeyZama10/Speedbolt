@@ -1,58 +1,35 @@
 #!/usr/bin/env bash
-set -e
+# scripts/run_local.sh — AdaptWeld Portable Local Hackathon Launcher
 
-echo "================================================================="
-echo "⚡ ADAPTWELD HACKATHON LOCAL LAUNCH SCRIPT"
-echo "================================================================="
+# 1. Resolve project root directory dynamically
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-# Determine repository root directory dynamically
-SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-REPO_ROOT="$( dirname "$SCRIPT_DIR" )"
-cd "$REPO_ROOT"
+cd "${PROJECT_ROOT}"
 
-echo "📂 Repository Root: $REPO_ROOT"
+echo "========================================"
+echo "⚡ ADAPTWELD LOCAL HACKATHON LAUNCHER"
+echo "========================================"
+echo "Project Root: ${PROJECT_ROOT}"
 
-# 1. Verify Python availability
-PYTHON_CMD="python3"
-if ! command -v $PYTHON_CMD &> /dev/null; then
-    PYTHON_CMD="python"
+# 2. Activate virtual environment if available
+if [ -d "${PROJECT_ROOT}/.venv" ]; then
+    echo "📦 Activating virtual environment (.venv)..."
+    source "${PROJECT_ROOT}/.venv/bin/activate"
 fi
 
-PY_VER=$($PYTHON_CMD -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')")
-echo "🐍 Detected Python Version: $PY_VER"
+# 3. Verify setup checks
+echo "🔍 Running environment setup verification..."
+python "${PROJECT_ROOT}/scripts/setup_check.py"
 
-# 2. Setup Virtual Environment if missing
-if [ ! -d ".venv" ]; then
-    echo "📦 Creating virtual environment (.venv)..."
-    $PYTHON_CMD -m venv .venv
+if [ $? -ne 0 ]; then
+    echo "⚠️ Setup check failed! Please fix issues above before launching."
+    exit 1
 fi
 
-# Activate virtual environment
-if [ -f ".venv/bin/activate" ]; then
-    source .venv/bin/activate
-elif [ -f ".venv/Scripts/activate" ]; then
-    source .venv/Scripts/activate
-fi
+# 4. Launch Streamlit application
+echo "🚀 Launching AdaptWeld Streamlit Application..."
+echo "🌐 Local Host URL: http://localhost:8501"
+echo "========================================"
 
-# 3. Install requirements
-echo "📥 Installing / verifying package dependencies..."
-pip install --quiet --upgrade pip
-pip install --quiet -r requirements.txt
-
-# 4. Run Setup Verification
-echo "🔍 Running environment & artifact setup checks..."
-python scripts/setup_check.py
-
-# 5. Run Bytecode Compilation
-echo "⚙️ Compiling Python modules..."
-python -m compileall . > /dev/null
-
-# 6. Run Automated Test Suite
-echo "🧪 Running full automated test suite..."
-python -m pytest tests/
-
-# 7. Launch Streamlit Application
-echo "================================================================="
-echo "🚀 LAUNCHING ADAPTWELD DASHBOARD ON http://localhost:8501"
-echo "================================================================="
-streamlit run app.py
+streamlit run "${PROJECT_ROOT}/app.py" --server.port 8501

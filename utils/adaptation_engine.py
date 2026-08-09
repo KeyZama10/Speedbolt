@@ -93,9 +93,10 @@ def evaluate_confidence_gating(prob_pass: float, conditions: dict, wps_profile: 
         }
 
 
-def run_5_stage_closed_loop_adaptation(fixed_conditions: dict, baseline_params: dict, model, productivity_weight: float = 0.5, wps_profile: str = "Structural Steel (AWS D1.1 / ASME IX)") -> dict:
+def run_5_stage_closed_loop_adaptation(fixed_conditions, baseline_params=None, model=None, productivity_weight: float = 0.5, wps_profile: str = "Structural Steel (AWS D1.1 / ASME IX)") -> dict:
     """
     Executes the 5-Stage Closed-Loop Autonomous Adaptation Control Engine (Feature F5).
+    Polymorphic parameter handling supports both positional signatures.
     Stages:
       1. Sense & Disturbance Detection
       2. Model Quality Gating
@@ -103,6 +104,18 @@ def run_5_stage_closed_loop_adaptation(fixed_conditions: dict, baseline_params: 
       4. Code Compliance Qualification
       5. Execution & Target Setpoint Output
     """
+    # Handle parameter order polymorphism
+    if not isinstance(fixed_conditions, dict):
+        # Called as (model, fixed_conditions, baseline_params, ...)
+        actual_model = fixed_conditions
+        actual_cond = baseline_params if isinstance(baseline_params, dict) else {}
+        actual_base = model if isinstance(model, dict) else actual_cond
+        fixed_conditions = actual_cond
+        baseline_params = actual_base
+        model = actual_model
+    elif baseline_params is None or not isinstance(baseline_params, dict):
+        baseline_params = fixed_conditions
+
     import utils.disturbance as dist
     import utils.optimizer as opt
     import core.model_service as ms
@@ -177,3 +190,6 @@ def run_5_stage_closed_loop_adaptation(fixed_conditions: dict, baseline_params: 
         "deployed_setpoints": active_params
     }
 
+
+# Function alias for backward compatibility
+run_5stage_adaptation_pipeline = run_5_stage_closed_loop_adaptation

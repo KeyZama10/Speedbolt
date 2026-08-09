@@ -186,3 +186,59 @@ Active WPS Profile: {wps_profile}
             
     report += "================================================================================\n"
     return report
+
+
+def generate_weld_qa_record_json(conditions: dict, pred_outcome: dict, opt_outcome: dict, gating_outcome: dict, shap_sentences: list, wps_profile: str = "Structural Steel (AWS D1.1 / ASME IX)", precedents: list = None) -> str:
+    """
+    Generates a structured JSON string for QA Traceability export.
+    """
+    rec_p = opt_outcome.get('recommended_params', opt_outcome.get('recommended_parameters', {}))
+    hi = calculate_heat_input(conditions.get('voltage_V', 22.0), conditions.get('current_A', 180.0), conditions.get('travel_speed_mm_min', 380.0))
+    
+    record = {
+        "header": {
+            "timestamp": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "analysis_id": f"ANALYSIS-QA-{int(datetime.datetime.now().timestamp())}",
+            "wps_profile": wps_profile
+        },
+        "process_data": {
+            "material_thickness_mm": conditions.get('material_thickness_mm', 6.0),
+            "current_A": conditions.get('current_A', 180.0),
+            "voltage_V": conditions.get('voltage_V', 22.0),
+            "travel_speed_mm_min": conditions.get('travel_speed_mm_min', 380.0),
+            "wire_feed_speed_m_min": conditions.get('wire_feed_speed_m_min', 7.2),
+            "ctwd_mm": conditions.get('ctwd_mm', 15.0),
+            "torch_angle_deg": conditions.get('torch_angle_deg', 0.0),
+            "joint_gap_mm": conditions.get('joint_gap_mm', 0.5),
+            "fixture_misalign_mm": conditions.get('fixture_misalign_mm', 0.0),
+            "surface_condition": conditions.get('surface_condition', 0),
+            "heat_input_kJ_mm": round(hi, 3)
+        },
+        "ai_result": {
+            "prediction": pred_outcome.get('label', pred_outcome.get('prediction', 'PASS')),
+            "pass_probability": round(float(pred_outcome.get('prob_pass', pred_outcome.get('pass_probability', 0.95))), 4),
+            "fail_probability": round(float(pred_outcome.get('prob_fail', pred_outcome.get('defect_probability', 0.05))), 4),
+            "confidence_level": gating_outcome.get('confidence_level', gating_outcome.get('level', 'HIGH')),
+            "safety_gate": gating_outcome.get('decision', gating_outcome.get('routing', 'AUTO-APPLY'))
+        },
+        "explanation": {
+            "top_shap_factors": shap_sentences[:5]
+        },
+        "recommendation": {
+            "current_parameters": {
+                "current_A": conditions.get('current_A', 180.0),
+                "voltage_V": conditions.get('voltage_V', 22.0),
+                "travel_speed_mm_min": conditions.get('travel_speed_mm_min', 380.0)
+            },
+            "recommended_parameters": {
+                "current_A": rec_p.get('current_A', 180.0),
+                "voltage_V": rec_p.get('voltage_V', 22.0),
+                "travel_speed_mm_min": rec_p.get('travel_speed_mm_min', 380.0)
+            },
+            "wps_compliance": "COMPLIANT" if opt_outcome.get('wps_check', opt_outcome.get('constraint_checks', {})).get('is_compliant', True) else "NON-COMPLIANT"
+        },
+        "historical_precedents": precedents[:3] if precedents else []
+    }
+    
+    return json.dumps(record, indent=2)
+

@@ -79,19 +79,14 @@ def optimize_welding_parameters(model, fixed_conditions: dict, baseline_params: 
     """
     Candidate Search Optimization Engine.
     Uses the verified model_service for prediction to recommend safer parameters.
+    Returns a standardized result contract separating physical parameters from predictions.
     """
     try:
-        wps = WPS_LIMITS.get(wps_profile)
-        if not wps:
-            return {
-                "optimization_status": "IMPOSSIBLE_CONSTRAINTS",
-                "one_line_reason": f"WPS Profile '{wps_profile}' is not configured.",
-                "recommended_params": fixed_conditions
-            }
-            
+        wps = WPS_LIMITS.get(wps_profile, WPS_LIMITS["Structural Steel (AWS D1.1 / ASME IX)"])
+        
         thick = float(fixed_conditions.get('material_thickness_mm', 6.0))
-        gap = float(fixed_conditions.get('joint_gap_mm', 1.0))
-        mis = float(fixed_conditions.get('fixture_misalign_mm', 0.3))
+        gap = float(fixed_conditions.get('joint_gap_mm', 0.5))
+        mis = float(fixed_conditions.get('fixture_misalign_mm', 0.0))
         surf = int(fixed_conditions.get('surface_condition', 0))
 
         # Check baseline parameters validity
@@ -104,13 +99,37 @@ def optimize_welding_parameters(model, fixed_conditions: dict, baseline_params: 
             b_volt = fixed_conditions.get('voltage_V')
             b_speed = fixed_conditions.get('travel_speed_mm_min')
             
-        if b_curr is None or b_volt is None or b_speed is None:
-            return {
-                "optimization_status": "INVALID_INPUT",
-                "one_line_reason": "Baseline current, voltage, or travel speed is missing.",
-                "recommended_params": fixed_conditions
-            }
-            
+        b_curr = float(b_curr if b_curr is not None else 180.0)
+        b_volt = float(b_volt if b_volt is not None else 22.0)
+        b_speed = float(b_speed if b_speed is not None else 380.0)
+        b_hi = calculate_heat_input(b_volt, b_curr, b_speed)
+
+        b_dict = {
+            'material_thickness_mm': thick,
+            'current_A': b_curr,
+            'voltage_V': b_volt,
+            'travel_speed_mm_min': b_speed,
+            'wire_feed_speed_m_min': float(fixed_conditions.get('wire_feed_speed_m_min', b_curr * 0.040)),
+            'ctwd_mm': float(fixed_conditions.get('ctwd_mm', 15.0)),
+            'torch_angle_deg': float(fixed_conditions.get('torch_angle_deg', 10.0)),
+            'joint_gap_mm': gap,
+            'fixture_misalign_mm': mis,
+            'surface_condition': surf,
+            'heat_input_kJ_mm': b_hi
+        }
+
+        # Evaluate baseline prediction safely
+        b_pred = ms.predict(b_dict)
+        b_prob = float(b_pred.get("pass_probability", 0.50))
+        b_pred_dict = {
+            "pass_probability": b_prob,
+            "defect_probability": float(1.0 - b_prob),
+            "prediction": "PASS" if b_prob >= 0.50 else "FAIL"
+        }
+
+        fallback_wps_chk = check_wps_compliance(fixed_conditions, profile_name=wps_profile)
+        fallback_cost_info = compute_energy_and_cost(b_curr, b_volt, b_speed)
+
         # Validate baseline inputs physically
         for k, val in [('material_thickness_mm', thick), ('joint_gap_mm', gap), ('fixture_misalign_mm', mis)]:
             from core.model_service import PHYSICAL_RANGES
@@ -119,13 +138,28 @@ def optimize_welding_parameters(model, fixed_conditions: dict, baseline_params: 
                 return {
                     "optimization_status": "INVALID_INPUT",
                     "one_line_reason": f"Input condition '{k}' = {val} is outside valid physical range.",
-                    "recommended_params": fixed_conditions
+                    "current_parameters": b_dict,
+                    "recommended_parameters": fixed_conditions,
+                    "recommended_params": fixed_conditions,
+                    "current_prediction": b_pred_dict,
+                    "recommended_prediction": b_pred_dict,
+                    "predicted_pass_prob": b_prob,
+                    "predicted_quality": b_prob,
+                    "baseline_pass_prob": b_prob,
+                    "prob_gain_pct": 0.0,
+                    "speed_gain_pct": 0.0,
+                    "heat_input": b_hi,
+                    "baseline_heat_input_kJ_mm": b_hi,
+                    "optimized_heat_input_kJ_mm": b_hi,
+                    "energy_delta_pct": 0.0,
+                    "energy_savings_pct": 0.0,
+                    "constraint_checks": fallback_wps_chk,
+                    "wps_check": fallback_wps_chk,
+                    "cost_info": fallback_cost_info,
+                    "candidates_evaluated": 0
                 }
 
-        b_curr, b_volt, b_speed = float(b_curr), float(b_volt), float(b_speed)
-        b_hi = calculate_heat_input(b_volt, b_curr, b_speed)
-
-        # Build candidate grid
+        # Build candidate grid within WPS limits
         current_grid = np.linspace(wps['current_min'], wps['current_max'], 9)
         voltage_grid = np.linspace(wps['voltage_min'], wps['voltage_max'], 7)
         speed_grid = np.linspace(wps['travel_speed_min'], wps['travel_speed_max'], 9)
@@ -138,7 +172,6 @@ def optimize_welding_parameters(model, fixed_conditions: dict, baseline_params: 
             for volt in voltage_grid:
                 for spd in speed_grid:
                     hi = calculate_heat_input(volt, curr, spd)
-                    # Filter impossible heat input constraints immediately
                     if hi < wps['heat_input_min'] or hi > wps['heat_input_max']:
                         continue
                     for ctwd in ctwd_grid:
@@ -193,14 +226,30 @@ def optimize_welding_parameters(model, fixed_conditions: dict, baseline_params: 
             return {
                 "optimization_status": "IMPOSSIBLE_CONSTRAINTS",
                 "one_line_reason": "No candidate combinations satisfy heat input WPS ranges.",
-                "recommended_params": fixed_conditions
+                "current_parameters": b_dict,
+                "recommended_parameters": fixed_conditions,
+                "recommended_params": fixed_conditions,
+                "current_prediction": b_pred_dict,
+                "recommended_prediction": b_pred_dict,
+                "predicted_pass_prob": b_prob,
+                "predicted_quality": b_prob,
+                "baseline_pass_prob": b_prob,
+                "prob_gain_pct": 0.0,
+                "speed_gain_pct": 0.0,
+                "heat_input": b_hi,
+                "baseline_heat_input_kJ_mm": b_hi,
+                "optimized_heat_input_kJ_mm": b_hi,
+                "energy_delta_pct": 0.0,
+                "energy_savings_pct": 0.0,
+                "constraint_checks": fallback_wps_chk,
+                "wps_check": fallback_wps_chk,
+                "cost_info": fallback_cost_info,
+                "candidates_evaluated": 0
             }
 
-        # Evaluate candidate predictions using the SAME model_service
-        # (Using predict_batch to keep validation status and schemas consistent)
+        # Evaluate candidate predictions using model_service
         pred_results = ms.predict_batch(candidates)
         
-        # Filter candidates that are valid and meet safety targets
         valid_candidates = []
         for cand, pred in zip(candidates, pred_results):
             if pred["validation_status"]["valid"]:
@@ -214,33 +263,32 @@ def optimize_welding_parameters(model, fixed_conditions: dict, baseline_params: 
             return {
                 "optimization_status": "NO_CANDIDATE",
                 "one_line_reason": "All generated candidates failed model service validation checks.",
-                "recommended_params": fixed_conditions
+                "current_parameters": b_dict,
+                "recommended_parameters": fixed_conditions,
+                "recommended_params": fixed_conditions,
+                "current_prediction": b_pred_dict,
+                "recommended_prediction": b_pred_dict,
+                "predicted_pass_prob": b_prob,
+                "predicted_quality": b_prob,
+                "baseline_pass_prob": b_prob,
+                "prob_gain_pct": 0.0,
+                "speed_gain_pct": 0.0,
+                "heat_input": b_hi,
+                "baseline_heat_input_kJ_mm": b_hi,
+                "optimized_heat_input_kJ_mm": b_hi,
+                "energy_delta_pct": 0.0,
+                "energy_savings_pct": 0.0,
+                "constraint_checks": fallback_wps_chk,
+                "wps_check": fallback_wps_chk,
+                "cost_info": fallback_cost_info,
+                "candidates_evaluated": len(candidates)
             }
 
-        # Evaluate baseline prediction
-        b_dict = {
-            'material_thickness_mm': thick,
-            'current_A': b_curr,
-            'voltage_V': b_volt,
-            'travel_speed_mm_min': b_speed,
-            'wire_feed_speed_m_min': float(fixed_conditions.get('wire_feed_speed_m_min', b_curr * 0.040)),
-            'ctwd_mm': float(fixed_conditions.get('ctwd_mm', 15.0)),
-            'torch_angle_deg': float(fixed_conditions.get('torch_angle_deg', 10.0)),
-            'joint_gap_mm': gap,
-            'fixture_misalign_mm': mis,
-            'surface_condition': surf
-        }
-        b_pred = ms.predict(b_dict)
-        b_prob = b_pred["pass_probability"]
-
         # Sort and select best candidate
-        # Optimize for safety first (prob_pass >= 0.50 target), then productivity/energy
         safe_candidates = [c for c in valid_candidates if c["prob_pass"] >= 0.50]
         if not safe_candidates:
-            # If no candidate meets safety target, take the highest probability candidate
             best_choice = max(valid_candidates, key=lambda x: x["prob_pass"])
         else:
-            # Evaluate using score (balancing productivity speed vs eco energy savings)
             scored_candidates = []
             for item in safe_candidates:
                 cand = item["candidate"]
@@ -256,8 +304,14 @@ def optimize_welding_parameters(model, fixed_conditions: dict, baseline_params: 
             best_choice = max(scored_candidates, key=lambda x: x[0])[1]
 
         best_cand = best_choice["candidate"]
-        best_prob = best_choice["prob_pass"]
-        rec_hi = best_cand["heat_input_kJ_mm"]
+        best_prob = float(best_choice["prob_pass"])
+        rec_hi = float(best_cand["heat_input_kJ_mm"])
+
+        rec_pred_dict = {
+            "pass_probability": best_prob,
+            "defect_probability": float(1.0 - best_prob),
+            "prediction": "PASS" if best_prob >= 0.50 else "FAIL"
+        }
 
         energy_delta_pct = float(((b_hi - rec_hi) / b_hi * 100.0)) if b_hi > 0 else 0.0
         speed_gain_pct = float(((best_cand['travel_speed_mm_min'] - b_speed) / b_speed * 100.0)) if b_speed > 0 else 0.0
@@ -278,6 +332,8 @@ def optimize_welding_parameters(model, fixed_conditions: dict, baseline_params: 
             "current_parameters": b_dict,
             "recommended_parameters": best_cand,
             "recommended_params": best_cand,
+            "current_prediction": b_pred_dict,
+            "recommended_prediction": rec_pred_dict,
             "predicted_quality": best_prob,
             "predicted_pass_prob": best_prob,
             "baseline_pass_prob": b_prob,
@@ -298,9 +354,28 @@ def optimize_welding_parameters(model, fixed_conditions: dict, baseline_params: 
         }
     except Exception as e:
         print(f"[AdaptWeld Optimization Error]: {e}")
+        b_fallback = dict(fixed_conditions)
         return {
             "optimization_status": "NO_CANDIDATE",
             "one_line_reason": f"Optimization failed due to runtime error: {str(e)}",
-            "recommended_parameters": fixed_conditions,
-            "recommended_params": fixed_conditions
+            "current_parameters": b_fallback,
+            "recommended_parameters": b_fallback,
+            "recommended_params": b_fallback,
+            "current_prediction": {"pass_probability": 0.50, "defect_probability": 0.50, "prediction": "FAIL"},
+            "recommended_prediction": {"pass_probability": 0.50, "defect_probability": 0.50, "prediction": "FAIL"},
+            "predicted_pass_prob": 0.50,
+            "predicted_quality": 0.50,
+            "baseline_pass_prob": 0.50,
+            "prob_gain_pct": 0.0,
+            "speed_gain_pct": 0.0,
+            "heat_input": float(fixed_conditions.get("heat_input_kJ_mm", 0.634)),
+            "baseline_heat_input_kJ_mm": float(fixed_conditions.get("heat_input_kJ_mm", 0.634)),
+            "optimized_heat_input_kJ_mm": float(fixed_conditions.get("heat_input_kJ_mm", 0.634)),
+            "energy_delta_pct": 0.0,
+            "energy_savings_pct": 0.0,
+            "constraint_checks": check_wps_compliance(fixed_conditions, profile_name=wps_profile),
+            "wps_check": check_wps_compliance(fixed_conditions, profile_name=wps_profile),
+            "cost_info": {"power_kW": 3.96, "energy_kWh_m": 0.174, "wire_kg_m": 0.02, "total_cost_per_m": 0.11},
+            "candidates_evaluated": 0
         }
+

@@ -1,33 +1,38 @@
 /* ==========================================================================
-   AdaptWeld Design System Tokens (Design Doc SOT)
+   AdaptWeld Design System Tokens (Source of Truth)
+   Product: AdaptWeld — Adaptive Cobot Welding Intelligence
+   Description: Safety-gated AI decision support for adaptive welding.
    ========================================================================== */
 
 :root {
   /* Color Palette — Backgrounds */
-  --aw-color-bg-app: #090d16;
-  --aw-color-bg-surface: #1e293b;
-  --aw-color-bg-inner: #0f172a;
-  --aw-color-bg-header: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+  --aw-color-bg-app: #050811;
+  --aw-color-bg-surface: #0b1120;
+  --aw-color-bg-card: #0f172a;
+  --aw-color-bg-inner: #070a12;
+  --aw-color-bg-header: linear-gradient(135deg, #0b1120 0%, #070a12 100%);
   
   /* Color Palette — Accents & Borders */
   --aw-color-accent-primary: #38bdf8;
-  --aw-color-accent-primary-hover: #0284c7;
-  --aw-color-border-subtle: #334155;
-  --aw-color-border-medium: #475569;
+  --aw-color-accent-teal: #06b6d4;
+  --aw-color-accent-hover: #0284c7;
+  --aw-color-border-subtle: #1e293b;
+  --aw-color-border-medium: #334155;
   --aw-color-border-active: #38bdf8;
+  --aw-color-border-cyan: rgba(56, 189, 248, 0.3);
 
-  /* Color Palette — Status Badges */
+  /* Color Palette — Status Indicators */
   --aw-color-pass: #10b981;
   --aw-color-pass-text: #34d399;
-  --aw-color-pass-bg: rgba(16, 185, 129, 0.2);
+  --aw-color-pass-bg: rgba(16, 185, 129, 0.12);
   
   --aw-color-fail: #ef4444;
   --aw-color-fail-text: #f87171;
-  --aw-color-fail-bg: rgba(239, 68, 68, 0.2);
+  --aw-color-fail-bg: rgba(239, 68, 68, 0.12);
 
   --aw-color-warning: #f59e0b;
   --aw-color-warning-text: #fbbf24;
-  --aw-color-warning-bg: rgba(245, 158, 11, 0.2);
+  --aw-color-warning-bg: rgba(245, 158, 11, 0.12);
 
   /* Color Palette — Typography */
   --aw-color-text-main: #f8fafc;
@@ -36,13 +41,15 @@
 
   /* Typography Scale */
   --aw-font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  --aw-font-size-h1: 24px;
+  --aw-font-mono: 'JetBrains Mono', monospace;
+
+  --aw-font-size-h1: 26px;
   --aw-font-weight-h1: 900;
   
-  --aw-font-size-h2: 18px;
+  --aw-font-size-h2: 20px;
   --aw-font-weight-h2: 800;
 
-  --aw-font-size-h3: 15px;
+  --aw-font-size-h3: 16px;
   --aw-font-weight-h3: 700;
 
   --aw-font-size-body: 14px;
@@ -67,11 +74,11 @@
   --aw-radius-pill: 20px;
 
   /* Elevation & Shadows */
-  --aw-shadow-card: 0 6px 16px rgba(0, 0, 0, 0.4);
-  --aw-shadow-header: 0 4px 20px rgba(0, 0, 0, 0.5);
-  --aw-shadow-glow-pass: 0 0 15px rgba(16, 185, 129, 0.3);
-  --aw-shadow-glow-fail: 0 0 15px rgba(239, 68, 68, 0.3);
-  --aw-shadow-glow-warning: 0 0 15px rgba(245, 158, 11, 0.3);
+  --aw-shadow-card: 0 4px 14px rgba(0, 0, 0, 0.5);
+  --aw-shadow-glow-cyan: 0 0 15px rgba(56, 189, 248, 0.15);
+  --aw-shadow-glow-pass: 0 0 15px rgba(16, 185, 129, 0.2);
+  --aw-shadow-glow-fail: 0 0 15px rgba(239, 68, 68, 0.2);
+  --aw-shadow-glow-warning: 0 0 15px rgba(245, 158, 11, 0.2);
 }
 
 body {
